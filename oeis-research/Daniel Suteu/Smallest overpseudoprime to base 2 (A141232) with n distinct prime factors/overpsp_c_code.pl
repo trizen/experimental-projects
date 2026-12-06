@@ -26,11 +26,13 @@ use strict;
 use warnings;
 
 use Sidef;
+use Sidef::Types::Number::Number;
 
-$Sidef::Types::Number::Number::USE_FACTORDB=1;
-$Sidef::Types::Number::Number::VERBOSE=1;
+$Sidef::Types::Number::Number::USE_FACTORDB = 1;
+$Sidef::Types::Number::Number::VERBOSE = 1;
 
-use Math::Sidef qw();
+use Math::Sidef;
+
 use Config;
 use Getopt::Long qw(GetOptions);
 use Time::HiRes  qw(time);
@@ -40,7 +42,7 @@ use Math::Prime::Util      qw(:all);
 use Math::Prime::Util::GMP ();
 
 my ($opt_bound, $max_scan, $deep_scan, $factor_bits, $cyclo_bits, $use_c, $verbose) =
-  (undef, 2e8, 3e9, 350, 300000, 1, 0);
+  (undef, 2e8, 3e9, 2000, 300000, 1, 0);
 
 GetOptions(
            'bound=s'       => \$opt_bound,
@@ -450,7 +452,7 @@ sub overpsp_search ($k, $B_in) {
 
         my $str = Rmpz_get_str($c, 10);
         my %u;
-        $u{$_} = 1 for Math::Sidef::factor($str);
+        $u{$_} = 1 for grep {is_prime($_)} Math::Sidef::factor_upto($str, powint(10,15));
         my @f = sort { Rmpz_cmp($a, $b) } map { Rmpz_init_set_str($_, 10) } keys %u;
         return 1 if @f < $r;
         Rmpz_set($T2, $st->{P});
