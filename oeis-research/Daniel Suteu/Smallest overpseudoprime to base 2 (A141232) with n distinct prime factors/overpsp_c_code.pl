@@ -42,7 +42,7 @@ use Math::Prime::Util      qw(:all);
 use Math::Prime::Util::GMP ();
 
 my ($opt_bound, $max_scan, $deep_scan, $factor_bits, $cyclo_bits, $use_c, $verbose) =
-  (undef, 2e8, 3e9, 2000, 300000, 1, 0);
+  (undef, 2e8, 3e9, 2000, 10628204, 1, 0);
 
 GetOptions(
            'bound=s'       => \$opt_bound,
