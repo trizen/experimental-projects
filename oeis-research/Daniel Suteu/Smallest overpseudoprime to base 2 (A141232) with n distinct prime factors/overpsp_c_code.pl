@@ -29,7 +29,7 @@ use Sidef;
 use Sidef::Types::Number::Number;
 
 $Sidef::Types::Number::Number::USE_FACTORDB = 1;
-$Sidef::Types::Number::Number::VERBOSE = 1;
+$Sidef::Types::Number::Number::VERBOSE      = 1;
 
 use Math::Sidef;
 
@@ -55,9 +55,10 @@ GetOptions(
           )
   or die "Bad options\n";
 
+my $HAS_64BIT_UV = ($Config{uvsize} >= 8) ? 1 : 0;
 my $HAS_INLINE_C = 0;
 
-if ($use_c && $Config{uvsize} >= 8) {
+if ($use_c && $HAS_64BIT_UV) {
     $HAS_INLINE_C = eval {
         require Inline;
         Inline->import(
@@ -257,8 +258,41 @@ if ($verbose) {
       : "Inline::C unavailable; using pure-Perl scanner (slower for n >= 8)";
 }
 
-my $LN2       = log(2);
-my $MAX_U64_Q = 9_223_372_036_854_775_806;    # 2^63 - 2 (C scanner upper bound)
+my $LN2        = log(2);
+my $MAX_U64_Q  = 9_223_372_036_854_775_806;                                  # 2^63 - 2 (C scanner upper bound)
+my $MAX_PERL_Q = $HAS_64BIT_UV ? 4_000_000_000_000_000_000 : 9_007_199_254_740_991;
+
+# Windows LLP64 has 32-bit unsigned long even on 64-bit builds, so GMP's *_ui / *_ulong_p
+# functions truncate at 2^32 - 1. These helpers bypass 32-bit unsigned long limits safely.
+my $GMP_MAX_U32  = Rmpz_init_set_str('4294967295', 10);
+my $GMP_MAX_UV   = Rmpz_init_set_str($HAS_64BIT_UV ? '18446744073709551615' : '4294967295', 10);
+my $GMP_MAX_SCAN = Rmpz_init_set_str($HAS_INLINE_C ? "$MAX_U64_Q" : "$MAX_PERL_Q", 10);
+my $GMP_TMP      = Rmpz_init();
+
+sub mpz_fits_uv_p ($z) {
+    return Rmpz_sgn($z) >= 0 && Rmpz_cmp($z, $GMP_MAX_UV) <= 0;
+}
+
+sub mpz_get_uv ($z) {
+    return Rmpz_get_ui($z) if Rmpz_cmp($z, $GMP_MAX_U32) <= 0;
+    return 0 + Rmpz_get_str($z, 10);
+}
+
+sub mpz_cmp_u64 ($z, $u) {
+    return Rmpz_cmp_ui($z, $u) if $u <= 0xFFFFFFFF;
+    Rmpz_set_str($GMP_TMP, "$u", 10);
+    return Rmpz_cmp($z, $GMP_TMP);
+}
+
+sub mpz_mul_u64 ($rop, $op1, $u) {
+    if ($u <= 0xFFFFFFFF) {
+        Rmpz_mul_ui($rop, $op1, $u);
+    }
+    else {
+        Rmpz_set_str($GMP_TMP, "$u", 10);
+        Rmpz_mul($rop, $op1, $GMP_TMP);
+    }
+}
 
 sub mpz_log ($z) {
     my ($d, $e) = Rmpz_get_d_2exp($z);
@@ -285,10 +319,10 @@ sub overpsp_search ($k, $B_in) {
     Rmpz_tdiv_q_ui($T1, $B, 3);
     Rmpz_root($Q2z, $T1, $k - 1);
 
-    die "bound too large for this machine\n" if !Rmpz_fits_ulong_p($Q2z);
+    die "bound too large for this machine\n" if !mpz_fits_uv_p($Q2z);
 
-    my $Q1 = Rmpz_get_ui($Q1z);
-    my $Q2 = Rmpz_get_ui($Q2z);
+    my $Q1 = mpz_get_uv($Q1z);
+    my $Q2 = mpz_get_uv($Q2z);
     $Q2 = $Q1 if $Q2 < $Q1;
 
     my $t0 = time();
@@ -364,22 +398,35 @@ sub overpsp_search ($k, $B_in) {
         my $q = $j0 * $lam + 1;
 
         for (my $jj = $j0 ; $jj <= $j1 ; $jj += $js, $q += $s) {
-            my $r8 = $q & 7;
+            my $r8 = (($jj & 7) * ($lam & 7) + 1) & 7;
             if ($jj & 1) { next if $r8 != 3 && $r8 != 5 }
             else         { next if $r8 != 1 && $r8 != 7 }
 
-            if ($q > 13) {
-                next if $q % 3 == 0 || $q % 5 == 0 || $q % 7 == 0 || $q % 11 == 0 || $q % 13 == 0;
-            }
+            if ($HAS_64BIT_UV || $q <= 0xFFFFFFFF) {
+                if ($q > 13) {
+                    next if $q % 3 == 0 || $q % 5 == 0 || $q % 7 == 0 || $q % 11 == 0 || $q % 13 == 0;
+                }
 
-            next if powmod(2, $lam, $q) != 1;
+                next if powmod(2, $lam, $q) != 1;
 
-            my $ok = 1;
-            foreach my $so (@subord) {
-                if (powmod(2, $so, $q) == 1) { $ok = 0; last }
+                my $ok = 1;
+                foreach my $so (@subord) {
+                    if (powmod(2, $so, $q) == 1) { $ok = 0; last }
+                }
+                next if !$ok;
+                next if !is_prime($q);
             }
-            next if !$ok;
-            next if !is_prime($q);
+            else {
+                my $qs = "$q";
+                next if powmod(2, $lam, $qs) != 1;
+
+                my $ok = 1;
+                foreach my $so (@subord) {
+                    if (powmod(2, $so, $qs) == 1) { $ok = 0; last }
+                }
+                next if !$ok;
+                next if !is_prime($qs);
+            }
             return $q;
         }
         return 0;
@@ -388,7 +435,7 @@ sub overpsp_search ($k, $B_in) {
     # first element of S_lambda (strictly smaller than the first repeated prime)
     my sub first_prime ($lam, $below) {
         my $j0    = ($lam & 1) ? 2 : 1;
-        my $j1    = int(($below - 2) / $lam);
+        my $j1    = divint($below - 2, $lam);
         my @lamps = map { $_->[0] } factor_exp($lam);
 
         my $q = ($HAS_INLINE_C && $below - 1 <= $MAX_U64_Q)
@@ -452,7 +499,7 @@ sub overpsp_search ($k, $B_in) {
 
         my $str = Rmpz_get_str($c, 10);
         my %u;
-        $u{$_} = 1 for grep {is_prime($_)} Math::Sidef::factor_upto($str, powint(10,15));
+        $u{$_} = 1 for grep { is_prime($_) } Math::Sidef::factor_upto($str, powint(10, 15));
         my @f = sort { Rmpz_cmp($a, $b) } map { Rmpz_init_set_str($_, 10) } keys %u;
         return 1 if @f < $r;
         Rmpz_set($T2, $st->{P});
@@ -480,9 +527,10 @@ sub overpsp_search ($k, $B_in) {
 
     # Scan the progression of lambda for the remaining primes. Returns 'done' or 'deferred'.
     my sub advance ($lam, $st, $limit_scan) {
-        my $s     = step_of($lam);
-        my $js    = ($lam & 1) ? 2 : 1;
-        my @lamps = map { $_->[0] } factor_exp($lam);
+        my $s          = step_of($lam);
+        my $js         = ($lam & 1) ? 2 : 1;
+        my @lamps      = map { $_->[0] } factor_exp($lam);
+        my $max_native = $HAS_INLINE_C ? $MAX_U64_Q : $MAX_PERL_Q;
 
         while (1) {
             my $P = $st->{P};
@@ -490,7 +538,7 @@ sub overpsp_search ($k, $B_in) {
             my $x = $st->{x};    # smallest candidate still to test (== 1 mod lambda)
 
             # align: x = j*lambda + 1 with the right parity of j
-            my $j = int(($x - 1 + $lam - 1) / $lam);
+            my $j = divint($x - 1 + $lam - 1, $lam);
             $j = 1 if $j < 1;
             $j++ if ($lam & 1) && ($j & 1);
             $x = $j * $lam + 1;
@@ -499,8 +547,8 @@ sub overpsp_search ($k, $B_in) {
             my $X;
             if ($r == 1) {
                 Rmpz_tdiv_q($T1, $B, $P);
-                return 'done' if Rmpz_cmp_ui($T1, $x) < 0;
-                $X = Rmpz_fits_ulong_p($T1) ? Rmpz_get_ui($T1) : 1e30;
+                return 'done' if mpz_cmp_u64($T1, $x) < 0;
+                $X = (Rmpz_cmp($T1, $GMP_MAX_SCAN) <= 0) ? mpz_get_uv($T1) : 1e30;
             }
             else {
                 my $T = $logB - mpz_log($P) + 1e-9;
@@ -510,8 +558,7 @@ sub overpsp_search ($k, $B_in) {
                 $X = $lim;
             }
 
-            my $max_native = $HAS_INLINE_C ? $MAX_U64_Q : 4.0e18;
-            my $cost       = ($X - $x) / $s;
+            my $cost = ($X - $x) / $s;
 
             # Defer long scans until B has dropped, trying the cyclotomic route once first.
             if ($cost > $limit_scan || $X > $max_native) {
@@ -524,11 +571,12 @@ sub overpsp_search ($k, $B_in) {
             }
 
             my $X_cap = int($X);
-            my $j1    = int(($X_cap - 1) / $lam);
+            $X_cap = $max_native if $X_cap > $max_native;
+            my $j1 = divint($X_cap - 1, $lam);
             $j1-- if ($lam & 1) && ($j1 & 1);
             return 'done' if $j1 < $j;
 
-            my $steps = int(($j1 - $j) / $js) + 1;
+            my $steps = divint($j1 - $j, $js) + 1;
             my $q     = $HAS_INLINE_C
               ? overpsp_scan_c($lam, $j, $j1, \@lamps)
               : perl_scan_range($lam, $j, $j1, \@lamps);
@@ -537,7 +585,7 @@ sub overpsp_search ($k, $B_in) {
 
             if ($q > 0) {
                 push @{$st->{lst}}, $q;
-                Rmpz_mul_ui($P, $P, $q);
+                mpz_mul_u64($P, $P, $q);
                 $st->{rem} = $r - 1;
                 $st->{x}   = $q + $s;
 
@@ -556,7 +604,7 @@ sub overpsp_search ($k, $B_in) {
         my $m = scalar(@$lst);
 
         my $P = Rmpz_init_set_ui(1);
-        Rmpz_mul_ui($P, $P, $lst->[$_]) for 0 .. ($m >= $k ? $k : $m) - 1;
+        mpz_mul_u64($P, $P, $lst->[$_]) for 0 .. ($m >= $k ? $k : $m) - 1;
 
         if ($m >= $k) {
             record($P, $lam, [@$lst[0 .. $k - 1]]);
