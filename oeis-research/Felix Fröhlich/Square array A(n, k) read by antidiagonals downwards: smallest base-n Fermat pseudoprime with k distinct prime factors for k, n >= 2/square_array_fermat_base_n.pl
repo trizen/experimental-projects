@@ -1,13 +1,10 @@
 #!/usr/bin/env perl
 
 # Daniel Suteu (with assistance from Google Gemini and Claude AI)
+# Optimized translation of my older PARI/GP script.
 # Date: 11 December 2026
 # https://oeis.org/A271874
 
-# OEIS A271874: Smallest base-n Fermat pseudoprime with n distinct prime factors (n >= 2).
-#
-# Requires: Math::GMPz, Math::Prime::Util, and Math::Prime::Util::GMP.
-#
 # Algorithm Overview
 # ------------------
 # 1. Mathematical Criterion:
@@ -60,18 +57,18 @@ use warnings;
 no warnings 'recursion';
 
 use Math::GMPz             qw(:mpz);
-use Math::Prime::Util      qw(:all);
+use Math::Prime::Util 0.74 qw(:all);
 use Math::Prime::Util::GMP ();
 
 prime_set_config(bigint => 'Math::GMPz');
 
 # C unsigned long is 32-bit on 32-bit platforms and on 64-bit Windows (LLP64).
 use constant {
-    ULONG_MAX        => do { Math::GMPz::Rmpz_fits_ulong_p(Math::GMPz::Rmpz_init_set_str(~0, 10)) ? ~0 : 0xffffffff },
-    FORCE_MAX_BITS   => 128,
-    FORCE_MIN_COUNT  => 16,
-    FORCE_COST_RATIO => 0.75,
-};
+              ULONG_MAX        => do { Math::GMPz::Rmpz_fits_ulong_p(Math::GMPz::Rmpz_init_set_str(~0, 10)) ? ~0 : 0xffffffff },
+              FORCE_MAX_BITS   => 128,
+              FORCE_MIN_COUNT  => 16,
+              FORCE_COST_RATIO => 0.75,
+             };
 
 sub smallest_fermat_psp_to_base ($num_factors, $base = 2) {
 
@@ -89,9 +86,9 @@ sub smallest_fermat_psp_to_base ($num_factors, $base = 2) {
 
     # Pre-allocated GMP scratch registers shared across helper routines.
     my ($tmp, $tmp2, $tmp3, $rem_mpz, $prime_pow, $exp_d_mpz) = map { Rmpz_init() } 1 .. 6;
-    my ($cand_q, $cand_n, $cand_n_minus_1, $powb_minus_1)      = map { Rmpz_init() } 1 .. 4;
-    my ($first_q, $step_q, $high_q, $low_q)                    = map { Rmpz_init() } 1 .. 4;
-    my ($child_m, $child_lcm)                                  = map { Rmpz_init() } 1 .. 2;
+    my ($cand_q, $cand_n, $cand_n_minus_1, $powb_minus_1)     = map { Rmpz_init() } 1 .. 4;
+    my ($first_q, $step_q, $high_q, $low_q)                   = map { Rmpz_init() } 1 .. 4;
+    my ($child_m, $child_lcm)                                 = map { Rmpz_init() } 1 .. 2;
 
     # Record a valid pseudoprime and tighten the active search ceiling to best - 1.
     my sub record_solution ($cand) {
@@ -203,10 +200,7 @@ sub smallest_fermat_psp_to_base ($num_factors, $base = 2) {
             Rmpz_sub_ui($tmp, $wief_scanned_mpz, 1);
             Rmpz_powm($rem_mpz, $BASE, $tmp, $prime_pow);
             if (Rmpz_cmp_ui($rem_mpz, 1) == 0) {
-                my $order_str = Math::Prime::Util::GMP::znorder(
-                    Rmpz_get_str($BASE, 10),
-                    Rmpz_get_str($wief_scanned_mpz, 10)
-                );
+                my $order_str = Math::Prime::Util::GMP::znorder(Rmpz_get_str($BASE, 10), Rmpz_get_str($wief_scanned_mpz, 10));
                 my $order_mpz = Rmpz_init_set_str($order_str, 10);
                 my $max_exp   = max_wieferich_exp_mpz($wief_scanned_mpz, $order_mpz);
                 push @wieferich_primes, [Rmpz_init_set($wief_scanned_mpz), $max_exp, $order_mpz]
@@ -381,8 +375,8 @@ sub smallest_fermat_psp_to_base ($num_factors, $base = 2) {
                         next if Rmpz_divisible_ui_p($BASE, $cur_prime_uv);
                         next
                           if $has_wief_part
-                          && ( Rmpz_divisible_ui_p($wief_part, $cur_prime_uv)
-                            || Rmpz_divisible_ui_p($wief_lcm, $cur_prime_uv));
+                          && (   Rmpz_divisible_ui_p($wief_part, $cur_prime_uv)
+                              || Rmpz_divisible_ui_p($wief_lcm, $cur_prime_uv));
 
                         my $base_mod_p = Rmpz_fdiv_ui($BASE, $cur_prime_uv);
                         my $order_uv   = znorder($base_mod_p, $cur_prime_uv);
@@ -425,10 +419,7 @@ sub smallest_fermat_psp_to_base ($num_factors, $base = 2) {
                   if $has_wief_part
                   && (Rmpz_divisible_p($wief_part, $cur_prime_mpz) || Rmpz_divisible_p($wief_lcm, $cur_prime_mpz));
 
-                my $order_str = Math::Prime::Util::GMP::znorder(
-                    Rmpz_get_str($BASE, 10),
-                    Rmpz_get_str($cur_prime_mpz, 10)
-                );
+                my $order_str = Math::Prime::Util::GMP::znorder(Rmpz_get_str($BASE, 10), Rmpz_get_str($cur_prime_mpz, 10));
                 my $order_mpz = Rmpz_init_set_str($order_str, 10);
 
                 Rmpz_add_ui($tmp, $order_mpz, 1);
@@ -820,18 +811,14 @@ sub smallest_fermat_psp_to_base ($num_factors, $base = 2) {
     return $best_solution;
 }
 
-sub T {
-    my ($n, $k) = @_;
-    return if $n < 2;
-    my $term = smallest_fermat_psp_to_base($k, $n);
-    $term;
+sub T ($n, $k) {
+    return smallest_fermat_psp_to_base($k, $n);
 }
 
-# Main loop: for(k=2, 9, for(n=2, k, print1(T(n, k-n+2)", ")))
 my $i = 2;
-for my $k (2 .. 100) {
+for my $k (2 .. 1000) {
     for my $n (2 .. $k) {
         my $res = T($n, $k - $n + 2);
-        say ($i++, " ", $res);
+        say($i++, " ", $res);
     }
 }

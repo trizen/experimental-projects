@@ -1,0 +1,49 @@
+#!/usr/bin/ruby
+
+func smallest_strong_psp(n, base) {
+
+    var lo = 1
+    var hi = 2*lo
+    loop {
+        var arr = n.strong_fermat_psp(base, lo, hi)
+        arr && return arr[0]
+        lo = hi+1
+        hi = 2*lo
+    }
+}
+
+var table = Hash()
+
+ARGF.each {|line|
+    var(i, v) = line.nums...
+    table{i} = v
+}
+
+var errors = []
+var i = 2;
+for k in (2..1000) {
+    for n  in (2 .. k) {
+        #my $res = T($n, $k - $n + 2);
+        var base = (k - n + 2)
+        var res = table{i} \\ break
+        #say ($i++, " ", $res);
+        #say "#{i} #{res}"
+        if (res < 1e30) {
+            var t = smallest_strong_psp(base, n)
+            #say "#{[base, n]} Confirmed: #{t} #{t==res}"
+            #assert_eq(res, t)
+            if (t > res) {
+                die "error"
+            }
+            if (t < res) {
+                errors << [t, res, [base, n]]
+            }
+            res = t
+        }
+        say "#{i} #{res}"
+        ++i
+    }
+}
+
+#say "Errors: #{errors}"
+errors.each{.say}
