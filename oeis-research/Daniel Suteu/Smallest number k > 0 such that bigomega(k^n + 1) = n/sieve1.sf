@@ -1,0 +1,159 @@
+var QNR_BASES = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47]
+
+# Return all 16 roots of r^16 == -1 (mod p) for prime p = 32*k + 1
+func roots_r16_mod_p(k, p) {
+    var g = 0
+    var s = 0
+    var found = false
+
+    for a in (QNR_BASES) {
+        g = powmod(a, k, p)
+        s = (g * g) % p
+        var t = (s * s) % p   # g^4
+        t = (t * t) % p       # g^8
+        t = (t * t) % p       # g^16
+        if (t == p - 1) {
+            found = true
+            break
+        }
+    }
+
+    # Rare fallback if least prime quadratic non-residue exceeds 47
+    if (!found) {
+        var a = 53
+        while (true) {
+            if (a.is_prime) {
+                g = powmod(a, k, p)
+                s = (g * g) % p
+                var t = (s * s) % p
+                t = (t * t) % p
+                t = (t * t) % p
+                break if (t == p - 1)
+            }
+            a += 2
+        }
+    }
+
+    var roots = []
+    var r = g
+    8.times {
+        roots.push(r, p - r)
+        r = (r * s) % p
+    }
+    return roots
+}
+
+# Build factor base of [p, log(p), roots] for all primes p == 1 (mod 32) <= B
+func build_factor_base(B) {
+    var fb = []
+    var max_k = idiv(B - 1, 32)
+    return fb if (max_k < 3)
+
+    for k in (linear_forms_primes(3, max_k, [32, 1])) {
+        var p = 32 * k + 1
+        fb.push([p, log(p), roots_r16_mod_p(k, p)])
+    }
+    return fb
+}
+
+# Return the first `n` primes > B congruent to 1 (mod 32)
+func next_primes_mod32(B, n = 1) {
+    var k0 = idiv(B - 1, 32) + 1
+    k0 = 3 if (k0 < 3)
+    var span = int(10 * log(B > 32 ? B : 32))
+    span = 100 if (span < 100)
+
+    var out = []
+    while (out.len < n) {
+        for k in (linear_forms_primes(k0, k0 + span, [32, 1])) {
+            out.push(32 * k + 1)
+            return out if (out.len == n)
+        }
+        k0 += span + 1
+    }
+    return out
+}
+
+# Sieve a single parity chunk [lo, hi] using the precomputed factor base
+func sieve_chunk(lo, hi, fb, next_p, is_odd = true) {
+    lo += 1 if (lo.is_odd != is_odd)
+    hi -= 1 if (hi.is_odd != is_odd)
+    return nil if (lo > hi)
+
+    var size       = idiv(hi - lo, 2) + 1
+    var count      = size.of { is_odd ? 1 : 0 }
+    var logsum     = size.of { is_odd ? log(2) : 0 }
+    var prod       = size.of { is_odd ? 2 : 1 }
+    var log_next_p = log(next_p)
+
+    for entry in (fb) {
+        var p     = entry[0]
+        var log_p = entry[1]
+        var roots = entry[2]
+        var step  = 2 * p
+
+        for a in (roots) {
+            var start = lo + ((a - lo % p + p) % p)
+            if (start.is_odd != is_odd) {
+                start += p
+            }
+
+            var r = start
+            while (r <= hi) {
+                var idx = idiv(r - lo, 2)
+                if (count[idx] <= 16) {
+                    var e  = 1
+                    var pe = p * p
+                    while (powmod(r, 16, pe) == pe - 1) {
+                        e  += 1
+                        pe *= p
+                    }
+                    count[idx]  += e
+                    logsum[idx] += e * log_p
+                    prod[idx]   *= idiv(pe, p)
+                }
+                r += step
+            }
+        }
+    }
+
+    for idx in (^size) {
+        var need = 16 - count[idx]
+        next if (need < 0)
+
+        var r = lo + 2 * idx
+        if (need == 0) {
+            next if (logsum[idx] < 16 * log(r) - 1e-4)
+            if (r**16 + 1 == prod[idx]) {
+                say("FOUND: ", r)
+                return r
+            }
+            next
+        }
+
+        next if (16 * log(r + 1) - logsum[idx] + 1e-6 < need * log_next_p)
+
+        var rem = idiv(r**16 + 1, prod[idx])
+        next if (rem < next_p**need)
+
+        if (rem.is_almost_prime(need)) {
+            say("FOUND: ", r)
+            return r
+        }
+    }
+    return nil
+}
+
+# Example chunked run (builds factor base only once)
+var B      = 50_000
+var fb     = build_factor_base(B)
+var next_p = next_primes_mod32(B, 1)[0]
+var chunk  = 100_000
+
+var lo = 83
+while (lo <= 1_000_000) {
+    var hi = lo + chunk - 1
+    var hit = sieve_chunk(lo, hi, fb, next_p, true)
+    break if (hit != nil)
+    lo += chunk
+}
