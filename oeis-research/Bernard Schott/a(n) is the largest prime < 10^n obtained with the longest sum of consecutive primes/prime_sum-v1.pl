@@ -10,8 +10,10 @@ use 5.014;
 use strict;
 use warnings;
 
-use ntheory qw(powint is_prime forprimes);
-use Math::BigInt try => 'GMP,Pari';
+use ntheory 0.74 qw(:all);
+use Math::GMPz;
+
+prime_set_config(bigint => 'Math::GMPz');
 
 my $MAX_N     = shift // 17;    # Increase if sufficient RAM is available (~80 MB at n=15, ~1.2 GB at n=17)
 my @prime_sum = (0);
@@ -73,7 +75,7 @@ foreach my $n (1 .. $MAX_N) {
 
     # Promote prefix-sum accumulator to BigInt before 64-bit UV overflow (n >= 20)
     if ($n == 20 && !ref($prime_sum[-1])) {
-        $prime_sum[-1] = Math::BigInt->new($prime_sum[-1]);
+        $prime_sum[-1] = Math::GMPz->new($prime_sum[-1]);
     }
 
     # 1. Ensure @prime_sum reaches at least $limit so m = max_prefix_below($limit) is exact
