@@ -1,0 +1,383 @@
+# Split n >= 1 into [a, u] such that n = 2^a * u with u odd
+func split_n(n) {
+    die "n must be an integer >= 1" if (n < 1)
+    var a = 0
+    var u = n
+    while (u.is_even) {
+        a += 1
+        u = idiv(u, 2)
+    }
+    return [a, u]
+}
+
+# Exact integer ceiling n-th root: smallest r >= 1 with r^n >= x
+func ceil_nth_root(x, n) {
+    return 1 if (x <= 1)
+    var r = x.iroot(n)
+    r += 1 if (r**n < x)
+    return r
+}
+
+# Return the first `count` primes > B congruent to 1 (mod M)
+func next_primes_mod(B, M, count = 1) {
+    var k0 = (B >= M) ? (idiv(B - 1, M) + 1) : 1
+    var base = (B > M) ? B : M
+    base = 32 if (base < 32)
+    var span = int(10 * log(base))
+    span = 200 if (span < 200)
+
+    var out = []
+    while (out.len < count) {
+        for k in (linear_forms_primes(k0, k0 + span, [M, 1])) {
+            out.push(M * k + 1)
+            return out if (out.len == count)
+        }
+        k0 += span + 1
+    }
+    return out
+}
+
+# Return all gcd(n, p - 1) roots of r^n == -1 (mod p) for prime p = 2^(a+1)*k + 1
+func roots_rn_mod_p(k, p, n, a, u) {
+    # Fast path: gcd(u, p - 1) == 1 (equivalent to gcd(u, k) == 1 since u is odd)
+    if (gcd(u, k) == 1) {
+        # For odd n with gcd(n, p - 1) == 1, r = -1 is the unique root
+        return [p - 1] if (a == 0)
+
+        # If p == 1 (mod 8), 2 is always a quadratic residue, so start at 3
+        var q  = (p % 8 == 1) ? 3 : 2
+        var r0 = 0
+        var s  = 0
+        while (true) {
+            if ((q == 2) || q.is_prime) {
+                r0 = powmod(q, k, p)
+                s  = (r0 * r0) % p
+                var t = s
+                (a - 1).times {
+                    t = (t * t) % p
+                }
+                break if (t == p - 1)
+            }
+            q = (q == 2) ? 3 : (q + 2)
+        }
+
+        var roots = []
+        var r = r0
+        var pairs = 2**(a - 1)
+        pairs.times {
+            roots.push(r, p - r)
+            r = (r * s) % p
+        }
+        return roots
+    }
+
+    # General path: gcd(u, k) > 1 (can only occur when u > 1)
+    # Solve n*x == (p - 1)/2 (mod p - 1) via a primitive root mod p
+    var pm1   = p - 1
+    var g     = gcd(n, pm1)
+    var n_red = idiv(n, g)
+    var Q     = idiv(pm1, g)
+    var h     = idiv(pm1, 2 * g)
+    var x0    = (h * invmod(n_red % Q, Q)) % Q
+
+    var pf = k.factor.uniq
+    pf.push(2) if k.is_odd
+
+    var prim = 2
+    while (true) {
+        var ok = true
+        for f in (pf) {
+            if (powmod(prim, idiv(pm1, f), p) == 1) {
+                ok = false
+                break
+            }
+        }
+        break if ok
+        prim += 1
+    }
+
+    var r     = powmod(prim, x0, p)
+    var step  = powmod(prim, Q, p)
+    var roots = []
+    g.times {
+        roots.push(r)
+        r = (r * step) % p
+    }
+    return roots
+}
+
+# Build factor base of [p, log(p), roots] for all primes p == 1 (mod M) <= B
+func build_factor_base(B, n, a, u, M) {
+    var fb = []
+    var max_k = idiv(B - 1, M)
+    return fb if (max_k < 1)
+
+    for k in (linear_forms_primes(1, max_k, [M, 1])) {
+        var p = M * k + 1
+        fb.push([p, log(p), roots_rn_mod_p(k, p, n, a, u)])
+    }
+    return fb
+}
+
+# Test stripped cofactor `rem` for the remaining `need` (>= 1) prime factors
+func is_rem_valid(rem, need, mode) {
+    if (mode == "bigomega") {
+        return rem.is_almost_prime(need)
+    }
+    if (mode == "omega") {
+        return rem.is_omega_prime(need)
+    }
+    # mode == "squarefree": reject wrong Omega count before testing squarefreeness
+    return false if !rem.is_almost_prime(need)
+    return true  if (need == 1)
+    return !rem.is_square if (need == 2)
+    return rem.is_squarefree
+}
+
+# Sieve a single parity chunk [lo, hi] for r^n + 1
+func sieve_chunk(lo, hi, n, a, mode, only_prime, fb, min_rem, log_min_rem, is_odd) {
+    lo += 1 if (lo.is_odd != is_odd)
+    hi -= 1 if (hi.is_odd != is_odd)
+    return nil if (lo > hi)
+
+    var size   = idiv(hi - lo, 2) + 1
+    var count  = size.of(0)
+    var logsum = size.of(0)
+    var prod   = size.of(1)
+
+    # Initialize exact 2-adic contribution for odd r
+    if (is_odd) {
+        var log2 = log(2)
+        if (a >= 1) {
+            # Even n, odd r => v_2(r^n + 1) = 1 always
+            for idx in (^size) {
+                count[idx]  = 1
+                logsum[idx] = log2
+                prod[idx]   = 2
+            }
+        }
+        else {
+            # Odd n, odd r => v_2(r^n + 1) = v_2(r + 1) >= 1
+            for idx in (^size) {
+                var t  = lo + 2 * idx + 1
+                var v2 = 0
+                var p2 = 1
+                while (t.is_even) {
+                    v2 += 1
+                    p2 *= 2
+                    t  = idiv(t, 2)
+                }
+                if ((mode == "squarefree") && (v2 >= 2)) {
+                    count[idx] = n + 1   # cannot be squarefree
+                }
+                else {
+                    count[idx]  = (mode == "bigomega") ? v2 : 1
+                    logsum[idx] = v2 * log2
+                    prod[idx]   = p2
+                }
+            }
+        }
+    }
+
+    # Sieve using precomputed odd prime factors p == 1 (mod 2^(a+1))
+    var sqf_mode = (mode == "squarefree")
+    var big_mode = (mode == "bigomega")
+
+    for entry in (fb) {
+        var p     = entry[0]
+        var log_p = entry[1]
+        var roots = entry[2]
+        var step  = 2 * p
+        var p2    = p * p
+
+        for rt in (roots) {
+            var start = lo + ((rt - lo % p + p) % p)
+            if (start.is_odd != is_odd) {
+                start += p
+            }
+
+            var r = start
+            while (r <= hi) {
+                var idx = idiv(r - lo, 2)
+                if (count[idx] <= n) {
+                    if (sqf_mode) {
+                        if (powmod(r, n, p2) == p2 - 1) {
+                            count[idx] = n + 1   # p^2 divides r^n + 1
+                        }
+                        else {
+                            count[idx]  += 1
+                            logsum[idx] += log_p
+                            prod[idx]   *= p
+                        }
+                    }
+                    else {
+                        var e  = 1
+                        var pe = p2
+                        while (powmod(r, n, pe) == pe - 1) {
+                            e  += 1
+                            pe *= p
+                        }
+                        count[idx]  += big_mode ? e : 1
+                        logsum[idx] += e * log_p
+                        prod[idx]   *= idiv(pe, p)
+                    }
+                }
+                r += step
+            }
+        }
+    }
+
+    # Check only survivors that clear exact lower-bound pruning
+    for idx in (^size) {
+        var need = n - count[idx]
+        next if (need < 0)
+
+        var r = lo + 2 * idx
+        next if (only_prime && !r.is_prime)
+
+        if (need == 0) {
+            next if (logsum[idx] < n * log(r) - 1e-4)
+            return r if (r**n + 1 == prod[idx])
+            next
+        }
+
+        # Safe upper bound: log(r^n + 1) <= n * log(r + 1) for all r >= 1, n >= 1
+        next if (n * log(r + 1) - logsum[idx] + 1e-6 < log_min_rem[need])
+
+        var rem = idiv(r**n + 1, prod[idx])
+        next if (rem < min_rem[need])
+
+        return r if is_rem_valid(rem, need, mode)
+    }
+
+    return nil
+}
+
+# Core solver shared by all three public functions
+# mode in ["bigomega", "omega", "squarefree"]
+func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
+    var sp = split_n(n)
+    var a  = sp[0]
+    var u  = sp[1]
+    var M  = 2**(a + 1)
+
+    if (only_prime) {
+        # For n >= 2, 2^n + 1 < 3^n, so r = 2 can never have n prime factors
+        return 2 if (n == 1)
+    }
+
+    B = (1_500 * M) if (B == nil)
+    B = 0 if (B < 0)
+
+    # Compute exact lower bounds for odd and even r
+    var small_p = next_primes_mod(0, M, n)
+
+    var even_min_m = 1
+    if (mode == "bigomega") {
+        even_min_m = small_p[0] ** n
+    }
+    else {
+        for q in (small_p) {
+            even_min_m *= q
+        }
+    }
+    var lo_even = ceil_nth_root(even_min_m - 1, n)
+    lo_even = 2 if (lo_even < 2)
+    lo_even += 1 if lo_even.is_odd
+
+    var lo_odd = 1
+    if ((a == 0) && (mode == "bigomega")) {
+        # Odd n can achieve v_2(r^n + 1) = v_2(r + 1) > 1
+        lo_odd = (n == 1) ? 1 : 3
+    }
+    else {
+        var odd_min_m = 2
+        if (mode == "bigomega") {
+            odd_min_m *= small_p[0] ** (n - 1)
+        }
+        else {
+            for i in (^(n - 1)) {
+                odd_min_m *= small_p[i]
+            }
+        }
+        lo_odd = ceil_nth_root(odd_min_m - 1, n)
+        lo_odd += 1 if lo_odd.is_even
+    }
+    if (only_prime && (lo_odd < 3)) {
+        lo_odd = 3
+    }
+
+    # Build factor base and remaining-cofactor lower-bound tables once
+    var fb = build_factor_base(B, n, a, u, M)
+    var tail_primes = next_primes_mod(B, M, (mode == "bigomega") ? 1 : n)
+    var next_p = tail_primes[0]
+
+    var min_rem     = [1]
+    var log_min_rem = [0]
+    if (mode == "bigomega") {
+        var lp = log(next_p)
+        for j in (1 .. n) {
+            min_rem.push(min_rem[-1] * next_p)
+            log_min_rem.push(j * lp)
+        }
+    }
+    else {
+        for q in (tail_primes) {
+            min_rem.push(min_rem[-1] * q)
+            log_min_rem.push(log_min_rem[-1] + log(q))
+        }
+    }
+
+    # Search in expanding windows so the smallest solution across both parities wins
+    var w_lo = (only_prime || (lo_odd <= lo_even)) ? lo_odd : lo_even
+    while (true) {
+        var w_hi   = w_lo + chunk - 1
+        var odd_lo = (lo_odd > w_lo) ? lo_odd : w_lo
+        var hit    = sieve_chunk(odd_lo, w_hi, n, a, mode, only_prime, fb, min_rem, log_min_rem, true)
+
+        if (!only_prime) {
+            var even_lo = (lo_even > w_lo) ? lo_even : w_lo
+            var even_hi = (hit != nil) ? (hit - 1) : w_hi
+            if (even_lo <= even_hi) {
+                var even_hit = sieve_chunk(even_lo, even_hi, n, a, mode, false, fb, min_rem, log_min_rem, false)
+                hit = even_hit if (even_hit != nil)
+            }
+        }
+
+        return hit if (hit != nil)
+        w_lo = w_hi + 1
+    }
+}
+
+# --- Public API ---
+
+# Smallest r >= 1 with bigomega(r^n + 1) = n
+func smallest_r_bigomega(n, only_prime = false, B = nil, chunk = 100_000) {
+    find_smallest_r(n, "bigomega", only_prime, B, chunk)
+}
+
+# Smallest r >= 1 with omega(r^n + 1) = n
+func smallest_r_omega(n, only_prime = false, B = nil, chunk = 100_000) {
+    find_smallest_r(n, "omega", only_prime, B, chunk)
+}
+
+# Smallest r >= 1 with omega(r^n + 1) = bigomega(r^n + 1) = n (squarefree n-almost prime)
+func smallest_r_squarefree(n, only_prime = false, B = nil, chunk = 100_000) {
+    find_smallest_r(n, "squarefree", only_prime, B, chunk)
+}
+
+# --- Example Usage ---
+
+say("n = 1..3 quick check (general / prime r):")
+for n in (1 .. 3) {
+    say("n=#{n}: ",
+        "bigomega=",   smallest_r_bigomega(n),   "/", smallest_r_bigomega(n, true),   "  ",
+        "omega=",      smallest_r_omega(n),      "/", smallest_r_omega(n, true),      "  ",
+        "squarefree=", smallest_r_squarefree(n), "/", smallest_r_squarefree(n, true))
+}
+
+# For n = 16 (uses default B = 48_000, chunk = 100_000):
+# say smallest_r_bigomega(16)
+# say smallest_r_bigomega(16, true)
+# say smallest_r_omega(16)
+# say smallest_r_squarefree(16, true)
