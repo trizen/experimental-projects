@@ -1,3 +1,14 @@
+#!/usr/bin/ruby
+
+# Lower-bounds:
+#   A368163(29) > 520002        (bigomega)
+#   A219019(23) > 1186027       (omega)
+#   A359069(10) > 6490021       (prime squarefree)
+#   A379450(19) > 2440021       (prime omega)
+
+Num!USE_FACTORDB = true
+Num!USE_CONJECTURES = true
+
 # Split n >= 1 into [a, u] such that n = 2^a * u with u odd
 func split_n(n) {
     die "n must be an integer >= 1" if (n < 1)
@@ -8,14 +19,6 @@ func split_n(n) {
         u = idiv(u, 2)
     }
     return [a, u]
-}
-
-# Exact integer ceiling n-th root: smallest r >= 1 with r^n >= x
-func ceil_nth_root(x, n) {
-    return 1 if (x <= 1)
-    var r = x.iroot(n)
-    r += 1 if (r**n < x)
-    return r
 }
 
 # Return the first `count` odd primes > B congruent to 1 (mod d)
@@ -92,15 +95,20 @@ func build_cyc_info(n, B) {
 
 # Return all gcd(n, p - 1) roots of r^n == 1 (mod p) for odd prime p
 func roots_rn_minus_1_mod_p(p, n, n_pf) {
+
     var pm1 = p - 1
     var g   = gcd(n, pm1)
 
+    # Fast paths: g == 1 -> [1]; g == 2 -> [1, p - 1]
     return [1]      if (g == 1)
     return [1, pm1] if (g == 2)
+
+    return rootmod_all(1, n, p)
 
     var Q    = idiv(pm1, g)
     var g_pf = n_pf.grep {|f| g % f == 0 }
 
+    # Find an element s = a^Q (mod p) of exact multiplicative order g
     var s = 1
     var a = 2
     while (true) {
@@ -139,7 +147,7 @@ func build_factor_base(B, n) {
     return fb
 }
 
-# Test a single stripped cofactor `rem` (> 1) for `need` (>= 1) prime factors
+# Test stripped cofactor `rem` for the remaining `need` (>= 1) prime factors
 func is_rem_valid(rem, need, mode) {
     if (mode == "bigomega") {
         return rem.is_almost_prime(need)
@@ -147,10 +155,7 @@ func is_rem_valid(rem, need, mode) {
     if (mode == "omega") {
         return rem.is_omega_prime(need)
     }
-    return false if !rem.is_almost_prime(need)
-    return true  if (need == 1)
-    return !rem.is_square if (need == 2)
-    return rem.is_squarefree
+    return rem.is_squarefree_almost_prime(need)
 }
 
 # Exact integer max k such that base^k <= val (val >= 1, base >= 2)
@@ -346,6 +351,8 @@ func sieve_chunk(lo, hi, n, a, mode, only_prime, B, fb, cyc_info, min_rem, log_m
     hi -= 1 if (hi.is_odd != is_odd)
     return nil if (lo > hi)
 
+    say "[#{n}] Sieving: #{[lo, hi]} (mode: #{mode})"
+
     var size     = idiv(hi - lo, 2) + 1
     var count    = size.of(0)
     var logsum   = size.of(0)
@@ -438,12 +445,14 @@ func sieve_chunk(lo, hi, n, a, mode, only_prime, B, fb, cyc_info, min_rem, log_m
         next if (only_prime && !r.is_prime)
 
         if (need == 0) {
-            next if (logsum[idx] < n * log(r - 1) - 1e-4)
+            # Safe lower bound: r^n - 1 >= (r - 1)^n for r >= 2, n >= 1
+            next if (logsum[idx] < n * log(r - 1) - 1e-4f)
             return r if (r**n - 1 == prod[idx])
             next
         }
 
-        next if (n * log(r) - logsum[idx] + 1e-4 < log_min_rem[need])
+        # Safe upper bound: r^n - 1 < r^n
+        next if (n * log(r) - logsum[idx] + 1e-4f < log_min_rem[need])
 
         var rem = idiv(r**n - 1, prod[idx])
         next if (rem < min_rem[need])
@@ -455,21 +464,24 @@ func sieve_chunk(lo, hi, n, a, mode, only_prime, B, fb, cyc_info, min_rem, log_m
 }
 
 # Core solver shared by all three public functions
+# mode in ["bigomega", "omega", "squarefree"]
 func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
     var sp = split_n(n)
     var a  = sp[0]
 
+    # Identify cases where odd r can never satisfy the condition
     var skip_odd = false
     if ((mode == "squarefree") && (a >= 1)) {
-        skip_odd = true
+        skip_odd = true   # 8 | (r^n - 1) for every odd r when n is even
     }
     elsif ((mode == "bigomega") && ((n == 2) || (n == 4))) {
-        skip_odd = true
+        skip_odd = true   # bigomega(r^2 - 1) >= 3 and bigomega(r^4 - 1) >= 5 for odd r
     }
     elsif ((mode == "bigomega") && (n == 6) && only_prime) {
-        return nil
+        return nil        # 2, 3, 5 give bigomega = 3, 5, 7; primes >= 7 give >= 7
     }
 
+    # r = 2 never works (2^n - 1 < 3^n for all n >= 1), so skip_odd + only_prime has no solution
     return nil if (skip_odd && only_prime)
 
     B = 20_000 if (B == nil)
@@ -483,7 +495,7 @@ func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
         for q in (small_p) {
             even_min_m *= q
         }
-        lo_even = ceil_nth_root(even_min_m + 1, n)
+        lo_even = iroot_ceil(even_min_m + 1, n)
         lo_even = 4 if (lo_even < 4)
         lo_even += 1 if lo_even.is_odd
     }
@@ -494,7 +506,7 @@ func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
         for i in (^(n - 1)) {
             odd_min_m *= small_p[i]
         }
-        lo_odd = ceil_nth_root(odd_min_m + 1, n)
+        lo_odd = iroot_ceil(odd_min_m + 1, n)
         lo_odd = 3 if (lo_odd < 3)
         lo_odd += 1 if lo_odd.is_even
     }
@@ -547,20 +559,39 @@ func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
 # --- Public API ---
 
 # Smallest r >= 2 with bigomega(r^n - 1) = n (or nil if none exists)
-func smallest_r_bigomega(n, only_prime = false, B = nil, chunk = 100_000) {
+func smallest_r_bigomega(n, only_prime = false, B = nil, chunk = 5_000) {
     find_smallest_r(n, "bigomega", only_prime, B, chunk)
 }
 
 # Smallest r >= 2 with omega(r^n - 1) = n (or nil if none exists)
-func smallest_r_omega(n, only_prime = false, B = nil, chunk = 100_000) {
+func smallest_r_omega(n, only_prime = false, B = nil, chunk = 5_000) {
     find_smallest_r(n, "omega", only_prime, B, chunk)
 }
 
 # Smallest r >= 2 with omega(r^n - 1) = bigomega(r^n - 1) = n (or nil if none exists)
-func smallest_r_squarefree(n, only_prime = false, B = nil, chunk = 100_000) {
+func smallest_r_squarefree(n, only_prime = false, B = nil, chunk = 5_000) {
     find_smallest_r(n, "squarefree", only_prime, B, chunk)
 }
 
+func a(n) {
+    for k in (1..Inf) {
+        if (is_omega_prime(k**n - 1, n)) {
+            return k
+        }
+    }
+}
+
+for n in (23) {
+    var term = smallest_r_bigomega(n)
+    say [n, term]
+    File("new_terms.txt").open_a.say("#{n} #{term} - bigomega")
+}
+
+#for n in (2..17) {
+#    print(smallest_r_omega(n), ", ")
+#}
+
+__END__
 # --- Quick Verification ---
 
 func fmt_res(v) {

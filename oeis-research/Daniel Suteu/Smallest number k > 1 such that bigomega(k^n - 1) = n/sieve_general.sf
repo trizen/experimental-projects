@@ -1,3 +1,5 @@
+#!/usr/bin/ruby
+
 # Split n >= 1 into [a, u] such that n = 2^a * u with u odd
 func split_n(n) {
     die "n must be an integer >= 1" if (n < 1)
@@ -8,14 +10,6 @@ func split_n(n) {
         u = idiv(u, 2)
     }
     return [a, u]
-}
-
-# Exact integer ceiling n-th root: smallest r >= 1 with r^n >= x
-func ceil_nth_root(x, n) {
-    return 1 if (x <= 1)
-    var r = x.iroot(n)
-    r += 1 if (r**n < x)
-    return r
 }
 
 # Return the first `count` odd primes > B
@@ -32,6 +26,9 @@ func next_odd_primes(B, count = 1) {
 
 # Return all gcd(n, p - 1) roots of r^n == 1 (mod p) for odd prime p
 func roots_rn_minus_1_mod_p(p, n, n_pf) {
+
+    return rootmod_all(1, n, p)
+
     var pm1 = p - 1
     var g   = gcd(n, pm1)
 
@@ -89,11 +86,7 @@ func is_rem_valid(rem, need, mode) {
     if (mode == "omega") {
         return rem.is_omega_prime(need)
     }
-    # mode == "squarefree": reject wrong Omega count before testing squarefreeness
-    return false if !rem.is_almost_prime(need)
-    return true  if (need == 1)
-    return !rem.is_square if (need == 2)
-    return rem.is_squarefree
+    return rem.is_squarefree_almost_prime(need)
 }
 
 # Sieve a single parity chunk [lo, hi] for r^n - 1
@@ -101,6 +94,8 @@ func sieve_chunk(lo, hi, n, a, mode, only_prime, fb, min_rem, log_min_rem, is_od
     lo += 1 if (lo.is_odd != is_odd)
     hi -= 1 if (hi.is_odd != is_odd)
     return nil if (lo > hi)
+
+    say "[#{n}] Sieving: #{[lo, hi]} (mode: #{mode})"
 
     var size     = idiv(hi - lo, 2) + 1
     var count    = size.of(0)
@@ -245,7 +240,7 @@ func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
         for q in (small_p) {
             even_min_m *= q
         }
-        lo_even = ceil_nth_root(even_min_m + 1, n)
+        lo_even = iroot_ceil(even_min_m + 1, n)
         lo_even = 4 if (lo_even < 4)
         lo_even += 1 if lo_even.is_odd
     }
@@ -256,7 +251,7 @@ func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
         for i in (^(n - 1)) {
             odd_min_m *= small_p[i]
         }
-        lo_odd = ceil_nth_root(odd_min_m + 1, n)
+        lo_odd = iroot_ceil(odd_min_m + 1, n)
         lo_odd = 3 if (lo_odd < 3)
         lo_odd += 1 if lo_odd.is_even
     }
@@ -310,26 +305,34 @@ func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
 # --- Public API ---
 
 # Smallest r >= 2 with bigomega(r^n - 1) = n (or nil if none exists)
-func smallest_r_bigomega(n, only_prime = false, B = nil, chunk = 100_000) {
+func smallest_r_bigomega(n, only_prime = false, B = nil, chunk = 5_000) {
     find_smallest_r(n, "bigomega", only_prime, B, chunk)
 }
 
 # Smallest r >= 2 with omega(r^n - 1) = n (or nil if none exists)
-func smallest_r_omega(n, only_prime = false, B = nil, chunk = 100_000) {
+func smallest_r_omega(n, only_prime = false, B = nil, chunk = 5_000) {
     find_smallest_r(n, "omega", only_prime, B, chunk)
 }
 
 # Smallest r >= 2 with omega(r^n - 1) = bigomega(r^n - 1) = n (or nil if none exists)
-func smallest_r_squarefree(n, only_prime = false, B = nil, chunk = 100_000) {
+func smallest_r_squarefree(n, only_prime = false, B = nil, chunk = 5_000) {
     find_smallest_r(n, "squarefree", only_prime, B, chunk)
 }
+
+for n in (23,25) {
+    var term = smallest_r_squarefree(n)
+    say [n, term]
+    File("new_terms.txt").open_a.say("#{n} #{term}")
+}
+
+__END__
 
 # --- Example Usage ---
 
 say("n = 1..4 quick check (general / prime r):")
 for n in (1 .. 4) {
     say("n=#{n}: ",
-        "bigomega=",   smallest_r_bigomega(n),   "/", smallest_r_bigomega(n, true)   // "none", "  ",
-        "omega=",      smallest_r_omega(n),      "/", smallest_r_omega(n, true)      // "none", "  ",
-        "squarefree=", smallest_r_squarefree(n), "/", smallest_r_squarefree(n, true) // "none")
+        "bigomega=",   smallest_r_bigomega(n),   "/", smallest_r_bigomega(n, true)   \\ "none", "  ",
+        "omega=",      smallest_r_omega(n),      "/", smallest_r_omega(n, true)      \\ "none", "  ",
+        "squarefree=", smallest_r_squarefree(n), "/", smallest_r_squarefree(n, true) \\ "none")
 }

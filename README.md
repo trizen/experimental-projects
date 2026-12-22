@@ -717,6 +717,7 @@ Highly experimental personal projects.
         * [Smallest number k > 1 such that bigomega(k^n - 1) = n](./oeis-research/Daniel%20Suteu/Smallest%20number%20k%20>%201%20such%20that%20bigomega(k^n%20-%201)%20=%20n)
             * [prog.sf](./oeis-research/Daniel%20Suteu/Smallest%20number%20k%20>%201%20such%20that%20bigomega(k^n%20-%201)%20=%20n/prog.sf)
             * [sieve general.sf](./oeis-research/Daniel%20Suteu/Smallest%20number%20k%20>%201%20such%20that%20bigomega(k^n%20-%201)%20=%20n/sieve_general.sf)
+            * [sieve general cyclotomic.pl](./oeis-research/Daniel%20Suteu/Smallest%20number%20k%20>%201%20such%20that%20bigomega(k^n%20-%201)%20=%20n/sieve_general_cyclotomic.pl)
             * [sieve general cyclotomic.sf](./oeis-research/Daniel%20Suteu/Smallest%20number%20k%20>%201%20such%20that%20bigomega(k^n%20-%201)%20=%20n/sieve_general_cyclotomic.sf)
             * [upper-bounds.sf](./oeis-research/Daniel%20Suteu/Smallest%20number%20k%20>%201%20such%20that%20bigomega(k^n%20-%201)%20=%20n/upper-bounds.sf)
         * [Smallest overpseudoprime to base 2 (A141232) with n distinct prime factors](./oeis-research/Daniel%20Suteu/Smallest%20overpseudoprime%20to%20base%202%20(A141232)%20with%20n%20distinct%20prime%20factors)

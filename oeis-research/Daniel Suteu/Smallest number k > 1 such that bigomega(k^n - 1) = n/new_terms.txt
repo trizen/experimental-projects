@@ -1,0 +1,24 @@
+25 4096 - omega
+24 563 - omega
+25 28561 - bigomega
+27 961 - bigomega
+26 14015 - bigomega
+18 1296 - squarefree
+16 1308 - squarefree
+15 1764 - squarefree
+14 2014 - squarefree
+1 3 - prime
+2 59 - prime
+3 47 - prime
+4 79 - prime
+5 347 - prime
+6 6343 - prime
+7 56711 - prime
+8 4523 - prime
+23 196609 - bigomega
+25 28561 - bigomega
+27 210681 - omega
+16 1061 - omega prime A379450
+9 3419887 - prime
+17 2487619 - omega prime A379450
+18 373 - omega prime A379450
