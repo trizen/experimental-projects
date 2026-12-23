@@ -49,10 +49,10 @@ func roots_rn_mod_p(k, p, n, a, u) {
         while (true) {
             if ((q == 2) || q.is_prime) {
                 r0 = powmod(q, k, p)
-                s  = (r0 * r0) % p
+                s  = mulmod(r0, r0, p)
                 var t = s
                 (a - 1).times {
-                    t = (t * t) % p
+                    t = mulmod(t, t, p)
                 }
                 break if (t == p - 1)
             }
@@ -64,7 +64,7 @@ func roots_rn_mod_p(k, p, n, a, u) {
         var pairs = 2**(a - 1)
         pairs.times {
             roots.push(r, p - r)
-            r = (r * s) % p
+            r = mulmod(r, s, p)
         }
         return roots
     }
@@ -136,7 +136,7 @@ func sieve_chunk(lo, hi, n, a, mode, only_prime, fb, min_rem, log_min_rem, is_od
     hi -= 1 if (hi.is_odd != is_odd)
     return nil if (lo > hi)
 
-    say "[#{n}] Sieving: #{[lo, hi]} (mode: #{mode})"
+    say "[#{n}] Sieving: #{[lo, hi]} (mode: #{mode}) (prime: #{only_prime})"
 
     var size   = idiv(hi - lo, 2) + 1
     var count  = size.of(0)
@@ -234,13 +234,13 @@ func sieve_chunk(lo, hi, n, a, mode, only_prime, fb, min_rem, log_min_rem, is_od
         next if (only_prime && !r.is_prime)
 
         if (need == 0) {
-            next if (logsum[idx] < n * log(r) - 1e-4)
+            next if (logsum[idx] < n * log(r) - 1e-4f)
             return r if (r**n + 1 == prod[idx])
             next
         }
 
         # Safe upper bound: log(r^n + 1) <= n * log(r + 1) for all r >= 1, n >= 1
-        next if (n * log(r + 1) - logsum[idx] + 1e-6 < log_min_rem[need])
+        next if (n * log(r + 1) - logsum[idx] + 1e-6f < log_min_rem[need])
 
         var rem = idiv(r**n + 1, prod[idx])
         next if (rem < min_rem[need])
@@ -253,7 +253,7 @@ func sieve_chunk(lo, hi, n, a, mode, only_prime, fb, min_rem, log_min_rem, is_od
 
 # Core solver shared by all three public functions
 # mode in ["bigomega", "omega", "squarefree"]
-func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
+func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000, min_value = 1) {
     var sp = split_n(n)
     var a  = sp[0]
     var u  = sp[1]
@@ -331,12 +331,14 @@ func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
     while (true) {
         var w_hi   = w_lo + chunk - 1
         var odd_lo = (lo_odd > w_lo) ? lo_odd : w_lo
+        odd_lo = max(odd_lo, min_value)
         var hit    = sieve_chunk(odd_lo, w_hi, n, a, mode, only_prime, fb, min_rem, log_min_rem, true)
 
         if (!only_prime) {
             var even_lo = (lo_even > w_lo) ? lo_even : w_lo
             var even_hi = (hit != nil) ? (hit - 1) : w_hi
             if (even_lo <= even_hi) {
+                even_lo = max(even_lo, min_value)
                 var even_hit = sieve_chunk(even_lo, even_hi, n, a, mode, false, fb, min_rem, log_min_rem, false)
                 hit = even_hit if (even_hit != nil)
             }
@@ -350,40 +352,27 @@ func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
 # --- Public API ---
 
 # Smallest r >= 1 with bigomega(r^n + 1) = n
-func smallest_r_bigomega(n, only_prime = false, B = nil, chunk = 5_000) {
-    find_smallest_r(n, "bigomega", only_prime, B, chunk)
+func smallest_r_bigomega(n, min_value = 1, only_prime = false, B = nil, chunk = 5_000) {
+    find_smallest_r(n, "bigomega", only_prime, B, chunk, min_value)
 }
 
 # Smallest r >= 1 with omega(r^n + 1) = n
-func smallest_r_omega(n, only_prime = false, B = nil, chunk = 5_000) {
-    find_smallest_r(n, "omega", only_prime, B, chunk)
+func smallest_r_omega(n, min_value = 1, only_prime = false, B = nil, chunk = 5_000) {
+    find_smallest_r(n, "omega", only_prime, B, chunk, min_value)
 }
 
 # Smallest r >= 1 with omega(r^n + 1) = bigomega(r^n + 1) = n (squarefree n-almost prime)
-func smallest_r_squarefree(n, only_prime = false, B = nil, chunk = 5_000) {
-    find_smallest_r(n, "squarefree", only_prime, B, chunk)
+func smallest_r_squarefree(n, min_value = 1, only_prime = false, B = nil, chunk = 5_000) {
+    find_smallest_r(n, "squarefree", only_prime, B, chunk, min_value)
 }
+
+# A280005(16) > 7735425
+# A368162(16) > 1000077
 
 for n in (16) {
-    var term = smallest_r_squarefree(n, only_prime: true)
+    #var term = smallest_r_squarefree(n, 7735425, only_prime: true)
+    var term = smallest_r_bigomega(n, 1000077)
     #print(term, ", ")
     say [n, term]
-    File("new_terms.txt").open_a.say("#{n} #{term} - A280005")
+    File("new_terms.txt").open_a.say("#{n} #{term} - A368162")
 }
-
-__END__
-# --- Example Usage ---
-
-say("n = 1..3 quick check (general / prime r):")
-for n in (1 .. 3) {
-    say("n=#{n}: ",
-        "bigomega=",   smallest_r_bigomega(n),   "/", smallest_r_bigomega(n, true),   "  ",
-        "omega=",      smallest_r_omega(n),      "/", smallest_r_omega(n, true),      "  ",
-        "squarefree=", smallest_r_squarefree(n), "/", smallest_r_squarefree(n, true))
-}
-
-# For n = 16 (uses default B = 48_000, chunk = 100_000):
-# say smallest_r_bigomega(16)
-# say smallest_r_bigomega(16, true)
-# say smallest_r_omega(16)
-# say smallest_r_squarefree(16, true)

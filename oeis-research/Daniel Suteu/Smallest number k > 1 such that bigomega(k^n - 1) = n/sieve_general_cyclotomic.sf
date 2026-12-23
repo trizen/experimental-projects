@@ -1,11 +1,5 @@
 #!/usr/bin/ruby
 
-# Lower-bounds:
-#   A368163(29) > 520002        (bigomega)
-#   A219019(23) > 1186027       (omega)
-#   A359069(10) > 6490021       (prime squarefree)
-#   A379450(19) > 2440021       (prime omega)
-
 Num!USE_FACTORDB = true
 Num!USE_CONJECTURES = true
 
@@ -130,7 +124,7 @@ func roots_rn_minus_1_mod_p(p, n, n_pf) {
     var r = 1
     g.times {
         roots.push(r)
-        r = (r * s) % p
+        r = mulmod(r, s, p)
     }
     return roots
 }
@@ -351,7 +345,7 @@ func sieve_chunk(lo, hi, n, a, mode, only_prime, B, fb, cyc_info, min_rem, log_m
     hi -= 1 if (hi.is_odd != is_odd)
     return nil if (lo > hi)
 
-    say "[#{n}] Sieving: #{[lo, hi]} (mode: #{mode})"
+    say "[#{n}] Sieving: #{[lo, hi]} (mode: #{mode}) (prime: #{only_prime})"
 
     var size     = idiv(hi - lo, 2) + 1
     var count    = size.of(0)
@@ -465,7 +459,7 @@ func sieve_chunk(lo, hi, n, a, mode, only_prime, B, fb, cyc_info, min_rem, log_m
 
 # Core solver shared by all three public functions
 # mode in ["bigomega", "omega", "squarefree"]
-func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
+func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000, min_value = 1) {
     var sp = split_n(n)
     var a  = sp[0]
 
@@ -539,6 +533,7 @@ func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
 
         if (!skip_odd) {
             var odd_lo = (lo_odd > w_lo) ? lo_odd : w_lo
+            odd_lo = max(odd_lo, min_value)
             hit = sieve_chunk(odd_lo, w_hi, n, a, mode, only_prime, B, fb, cyc_info, min_rem, log_min_rem, true)
         }
 
@@ -546,6 +541,7 @@ func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
             var even_lo = (lo_even > w_lo) ? lo_even : w_lo
             var even_hi = (hit != nil) ? (hit - 1) : w_hi
             if (even_lo <= even_hi) {
+                even_lo = max(even_lo, min_value)
                 var even_hit = sieve_chunk(even_lo, even_hi, n, a, mode, false, B, fb, cyc_info, min_rem, log_min_rem, false)
                 hit = even_hit if (even_hit != nil)
             }
@@ -559,27 +555,36 @@ func find_smallest_r(n, mode, only_prime = false, B = nil, chunk = 100_000) {
 # --- Public API ---
 
 # Smallest r >= 2 with bigomega(r^n - 1) = n (or nil if none exists)
-func smallest_r_bigomega(n, only_prime = false, B = nil, chunk = 5_000) {
-    find_smallest_r(n, "bigomega", only_prime, B, chunk)
+func smallest_r_bigomega(n, min_value = 1, only_prime = false, B = nil, chunk = 5_000) {
+    find_smallest_r(n, "bigomega", only_prime, B, chunk, min_value)
 }
 
 # Smallest r >= 2 with omega(r^n - 1) = n (or nil if none exists)
-func smallest_r_omega(n, only_prime = false, B = nil, chunk = 5_000) {
-    find_smallest_r(n, "omega", only_prime, B, chunk)
+func smallest_r_omega(n, min_value = 1, only_prime = false, B = nil, chunk = 5_000) {
+    find_smallest_r(n, "omega", only_prime, B, chunk, min_value)
 }
 
 # Smallest r >= 2 with omega(r^n - 1) = bigomega(r^n - 1) = n (or nil if none exists)
-func smallest_r_squarefree(n, only_prime = false, B = nil, chunk = 5_000) {
-    find_smallest_r(n, "squarefree", only_prime, B, chunk)
+func smallest_r_squarefree(n, min_value = 1, only_prime = false, B = nil, chunk = 5_000) {
+    find_smallest_r(n, "squarefree", only_prime, B, chunk, min_value)
 }
 
 func a(n) {
     for k in (1..Inf) {
-        if (is_omega_prime(k**n - 1, n)) {
+        #if (is_omega_prime(k**n - 1, n)) {
+        if (is_almost_prime(k**n - 1, n)) {
             return k
         }
     }
 }
+
+# Lower-bounds:
+#   A368163(29) > 520002        (bigomega)
+#   A219019(23) > 1186027       (omega)
+#   A359069(10) > 6490021       (prime squarefree)
+#   A379450(19) > 2440021       (prime omega)
+# A219019(23) > 2100028
+# A359070(19) > 1660021
 
 for n in (23) {
     var term = smallest_r_bigomega(n)
@@ -587,23 +592,4 @@ for n in (23) {
     File("new_terms.txt").open_a.say("#{n} #{term} - bigomega")
 }
 
-#for n in (2..17) {
-#    print(smallest_r_omega(n), ", ")
-#}
-
 __END__
-# --- Quick Verification ---
-
-func fmt_res(v) {
-    (v == nil) ? "none" : v.to_s
-}
-
-for n in (1 .. 4) {
-    say("n=#{n}: ",
-        "bigomega=",   fmt_res(smallest_r_bigomega(n)),   "/", fmt_res(smallest_r_bigomega(n, true)),   "  ",
-        "omega=",      fmt_res(smallest_r_omega(n)),      "/", fmt_res(smallest_r_omega(n, true)),      "  ",
-        "squarefree=", fmt_res(smallest_r_squarefree(n)), "/", fmt_res(smallest_r_squarefree(n, true)))
-}
-
-# Example composite n check:
-say("n=6 bigomega (all/prime): ", fmt_res(smallest_r_bigomega(6)), "/", fmt_res(smallest_r_bigomega(6, true)))  # 8/none
