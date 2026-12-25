@@ -1263,6 +1263,8 @@ Highly experimental personal projects.
             * [erdos generation method.pl](./oeis-research/José%20María%20Grau%20Ribas/Numbers%20n%20such%20that%20phi(n)%20divides%20n+1,%20where%20phi%20is%20Euler's%20totient%20function%20(A000010)/erdos_generation_method.pl)
             * [from smooth multiple.sf](./oeis-research/José%20María%20Grau%20Ribas/Numbers%20n%20such%20that%20phi(n)%20divides%20n+1,%20where%20phi%20is%20Euler's%20totient%20function%20(A000010)/from_smooth_multiple.sf)
             * [inverse phi.pl](./oeis-research/José%20María%20Grau%20Ribas/Numbers%20n%20such%20that%20phi(n)%20divides%20n+1,%20where%20phi%20is%20Euler's%20totient%20function%20(A000010)/inverse_phi.pl)
+            * [smallest carmichael phi not div km1 pow.pl](./oeis-research/José%20María%20Grau%20Ribas/Numbers%20n%20such%20that%20phi(n)%20divides%20n+1,%20where%20phi%20is%20Euler's%20totient%20function%20(A000010)/smallest_carmichael_phi_not_div_km1_pow.pl)
+            * [smallest carmichael phi not div km1 pow simple.pl](./oeis-research/José%20María%20Grau%20Ribas/Numbers%20n%20such%20that%20phi(n)%20divides%20n+1,%20where%20phi%20is%20Euler's%20totient%20function%20(A000010)/smallest_carmichael_phi_not_div_km1_pow_simple.pl)
             * [smooth generate.pl](./oeis-research/José%20María%20Grau%20Ribas/Numbers%20n%20such%20that%20phi(n)%20divides%20n+1,%20where%20phi%20is%20Euler's%20totient%20function%20(A000010)/smooth_generate.pl)
     * [Jud McCranie](./oeis-research/Jud%20McCranie)
         * [Even numbers k such that k^2 - 1 is a powerful number](./oeis-research/Jud%20McCranie/Even%20numbers%20k%20such%20that%20k^2%20-%201%20is%20a%20powerful%20number)

@@ -367,12 +367,15 @@ func smallest_r_squarefree(n, min_value = 1, only_prime = false, B = nil, chunk 
 }
 
 # A280005(16) > 7735425
-# A368162(16) > 1000077
+# A368162(16) > 1_000_077
+# A219018(16) > 2315425
 
 for n in (16) {
     #var term = smallest_r_squarefree(n, 7735425, only_prime: true)
-    var term = smallest_r_bigomega(n, 1000077)
+    #var term = smallest_r_bigomega(n, 1000077)
+    var term = smallest_r_omega(n, 2315425)
     #print(term, ", ")
     say [n, term]
-    File("new_terms.txt").open_a.say("#{n} #{term} - A368162")
+    #File("new_terms.txt").open_a.say("#{n} #{term} - A368162")
+    File("new_terms.txt").open_a.say("#{n} #{term} - A219018")
 }

@@ -583,13 +583,14 @@ func a(n) {
 #   A219019(23) > 1186027       (omega)
 #   A359069(10) > 6490021       (prime squarefree)
 #   A379450(19) > 2440021       (prime omega)
+
 # A219019(23) > 2100028
 # A359070(19) > 1660021
 
-for n in (23) {
-    var term = smallest_r_bigomega(n)
+for n in (19) {
+    var term = smallest_r_squarefree(n, 1660021)
     say [n, term]
-    File("new_terms.txt").open_a.say("#{n} #{term} - bigomega")
+    File("new_terms.txt").open_a.say("#{n} #{term} - A359070")
 }
 
 __END__
